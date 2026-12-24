@@ -1,9 +1,9 @@
 #!/bin/sh
 # Podkop Subscriptions installer
-#   wget -qO- https://raw.githubusercontent.com/max0beme/podkop-subscriptions-sh/main/install.sh | sh
+#   wget -qO- https://raw.githubusercontent.com/max0beme/podkop-subscriptions-bash/main/install.sh | sh
 #   wget -qO- .../install.sh | sh -s -- --no-luci
 
-BASE=${BASE:-https://raw.githubusercontent.com/max0beme/podkop-subscriptions-sh/main}
+BASE=${BASE:-https://raw.githubusercontent.com/max0beme/podkop-subscriptions-bash/main}
 DESTDIR=${DESTDIR:-}
 VIEW=www/luci-static/resources/view/podkop-subs/overview.js
 

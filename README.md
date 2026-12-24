@@ -30,13 +30,13 @@ FOREIGN2 :: http://example.org/ :: latvia|germany|sweden  :: premium :: urltest 
 С веб-интерфейсом LuCI (страница на английском: **Services → Podkop Subscriptions**):
 
 ```sh
-wget -qO- https://raw.githubusercontent.com/max0beme/podkop-subscriptions-sh/main/install.sh | sh
+wget -qO- https://raw.githubusercontent.com/max0beme/podkop-subscriptions-bash/main/install.sh | sh
 ```
 
 Без LuCI:
 
 ```sh
-wget -qO- https://raw.githubusercontent.com/max0beme/podkop-subscriptions-sh/main/install.sh | sh -s -- --no-luci
+wget -qO- https://raw.githubusercontent.com/max0beme/podkop-subscriptions-bash/main/install.sh | sh -s -- --no-luci
 ```
 
 Повторный запуск обновляет программу. Файл `/etc/config/podkop-subs` не перезаписывается.
