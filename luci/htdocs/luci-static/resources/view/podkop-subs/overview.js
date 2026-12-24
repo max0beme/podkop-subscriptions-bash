@@ -11,7 +11,7 @@ var SUBS = '/etc/config/podkop-subs';
 var CRON = '/etc/crontabs/root';
 var SCRIPT = '/usr/bin/podkop-sub-updater.sh';
 var RUNNER = '/usr/libexec/podkop-subs-run';
-var FIELDS = [ 'section', 'url', 'filter', 'mode', 'type', 'on_empty' ];
+var FIELDS = [ 'section', 'url', 'include', 'mode', 'type', 'on_empty' ];
 var SCHEDULES = [
 	[ '', 'Disabled' ], [ '*/15 * * * *', 'Every 15 minutes' ], [ '*/30 * * * *', 'Every 30 minutes' ],
 	[ '0 * * * *', 'Hourly' ], [ '0 */6 * * *', 'Every 6 hours' ], [ '0 4 * * *', 'Daily at 04:00' ]
@@ -30,13 +30,16 @@ function parseSubs(text) {
 	(text || '').split('\n').forEach(function(line) {
 		var s = line.trim(), p = s.split('::');
 		if (!s) return;
-		if (s.charAt(0) === '#' || p.length !== 6) return other.push(line);
-		var row = {};
-		FIELDS.forEach(function(f, i) {
-			row[f] = p[i].trim();
-			if (i > 2) row[f] = row[f].toLowerCase();
+		if (s.charAt(0) === '#' || p.length < 6 || p.length > 7) return other.push(line);
+		p = p.map(function(v) { return v.trim(); });
+		var mode = p[3].toLowerCase();
+		if (mode !== 'ifmatch' && mode !== 'ifnotmatch') return other.push(line);
+		rows.push({
+			section: p[0], url: p[1],
+			include: mode === 'ifmatch' ? p[2] : '',
+			exclude: [ mode === 'ifnotmatch' ? p[2] : '', p[6] ].filter(Boolean).join('|'),
+			type: p[4].toLowerCase(), on_empty: p[5].toLowerCase()
 		});
-		rows.push(row);
 	});
 	return { rows: rows, other: other };
 }
@@ -76,13 +79,13 @@ return view.extend({
 			return /^https?:\/\/\S+$/.test(v) ? noSeparator(id, v) : 'Enter an http(s) URL';
 		};
 
-		o = s.option(form.Value, 'filter', 'Filter (regex)');
+		o = s.option(form.Value, 'include', 'Keep matches (regex)');
 		o.placeholder = 'all servers';
 		o.validate = noSeparator;
 
-		o = s.option(form.ListValue, 'mode', 'Filter mode');
-		o.value('ifmatch', 'Keep matches');
-		o.value('ifnotmatch', 'Exclude matches');
+		o = s.option(form.Value, 'exclude', 'Exclude matches (regex)');
+		o.placeholder = 'nothing';
+		o.validate = noSeparator;
 
 		o = s.option(form.ListValue, 'type', 'Type');
 		o.value('urltest', 'URLTest');
@@ -163,7 +166,10 @@ return view.extend({
 		var self = this, map = this.map;
 		return map.save().then(function() {
 			var out = map.data.sections('json', 'sub').map(function(row) {
-				return FIELDS.map(function(f) { return (row[f] || '').trim(); }).join(' :: ');
+				row.mode = 'ifmatch';
+				var cols = FIELDS.map(function(f) { return (row[f] || '').trim(); });
+				if ((row.exclude || '').trim()) cols.push(row.exclude.trim());
+				return cols.join(' :: ');
 			});
 			return fs.write(SUBS, self.other.concat(out).join('\n') + '\n');
 		}).then(function() {

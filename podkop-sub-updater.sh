@@ -92,7 +92,7 @@ load_jobs() {
                 if (s == "" || substr(s, 1, 1) == "#") exit
                 c = split(s, p, "::")
                 print c
-                for (i = 1; i <= 6; i++) print trim(p[i])
+                for (i = 1; i <= 7; i++) print trim(p[i])
             }' > "$WORK/line"
         [ -s "$WORK/line" ] || continue
 
@@ -104,10 +104,11 @@ load_jobs() {
             IFS= read -r mode
             IFS= read -r ptype
             IFS= read -r on_empty
+            IFS= read -r extra
         } < "$WORK/line"
 
-        if [ "$count" -ne 6 ]; then
-            log WARN "Строка $n: неверный формат. Ожидается ровно 6 колонок через '::'. Пропуск."
+        if [ "$count" -ne 6 ] && [ "$count" -ne 7 ]; then
+            log WARN "Строка $n: неверный формат. Ожидается 6 или 7 колонок через '::'. Пропуск."
             continue
         fi
 
@@ -134,13 +135,24 @@ load_jobs() {
             log WARN "Строка $n: недопустимое действие '$on_empty'. Разрешены: all, skip. Пропуск."
             continue ;;
         esac
-        if [ -n "$regex" ]; then
-            printf '\n' | grep -qiE -e "$regex" 2>/dev/null
-            if [ $? -gt 1 ]; then
-                log WARN "Строка $n: некорректное регулярное выражение '$regex'. Пропуск."
-                continue
-            fi
+        # колонка mode относится к третьей колонке, седьмая всегда исключает
+        include=""; exclude=$extra
+        if [ "$mode" = ifmatch ]; then
+            include=$regex
+        elif [ -n "$regex" ]; then
+            exclude="$regex${extra:+|$extra}"
         fi
+        bad=0
+        for re in "$include" "$exclude"; do
+            [ -n "$re" ] || continue
+            printf '\n' | grep -qiE -e "$re" 2>/dev/null
+            if [ $? -gt 1 ]; then
+                log WARN "Строка $n: некорректное регулярное выражение '$re'. Пропуск."
+                bad=1
+                break
+            fi
+        done
+        [ $bad -eq 0 ] || continue
 
         # повторная секция заменяет настройки, но сохраняет порядок
         if [ ! -d "$WORK/jobs/$sec" ]; then
@@ -148,8 +160,8 @@ load_jobs() {
             echo "$sec" >> "$WORK/order"
         fi
         printf '%s\n' "$url"      > "$WORK/jobs/$sec/url"
-        printf '%s\n' "$regex"    > "$WORK/jobs/$sec/regex"
-        printf '%s\n' "$mode"     > "$WORK/jobs/$sec/mode"
+        printf '%s\n' "$include"  > "$WORK/jobs/$sec/include"
+        printf '%s\n' "$exclude"  > "$WORK/jobs/$sec/exclude"
         printf '%s\n' "$ptype"    > "$WORK/jobs/$sec/ptype"
         printf '%s\n' "$on_empty" > "$WORK/jobs/$sec/on_empty"
     done < "$SUBS"
@@ -216,19 +228,24 @@ fetch_links() {
         job="$WORK/jobs/$sec"
         log DEBUG "--- Обработка секции: [$sec] ---"
         IFS= read -r url < "$job/url"
-        IFS= read -r regex < "$job/regex"
-        IFS= read -r mode < "$job/mode"
+        IFS= read -r include < "$job/include"
+        IFS= read -r exclude < "$job/exclude"
         IFS= read -r on_empty < "$job/on_empty"
 
         cache="$WORK/cache/$(md5 "$url")"
         [ -f "$cache" ] || download "$sec" "$url" "$cache" || continue
 
-        if [ -n "$regex" ]; then
+        if [ -n "$include$exclude" ]; then
             decode_tags "$cache" > "$WORK/tags"
-            grep -niE -e "$regex" "$WORK/tags" | cut -d: -f1 > "$WORK/matched"
-            awk -v list="$WORK/matched" -v mode="$mode" '
-                BEGIN { while ((getline n < list) > 0) hit[n] = 1 }
-                { if ((mode == "ifmatch") == (FNR in hit)) print }
+            : > "$WORK/kept"; : > "$WORK/dropped"
+            [ -z "$include" ] || grep -niE -e "$include" "$WORK/tags" | cut -d: -f1 > "$WORK/kept"
+            [ -z "$exclude" ] || grep -niE -e "$exclude" "$WORK/tags" | cut -d: -f1 > "$WORK/dropped"
+            awk -v kept="$WORK/kept" -v dropped="$WORK/dropped" -v noinc="$([ -n "$include" ]; echo $?)" '
+                BEGIN {
+                    while ((getline n < kept) > 0) keep[n] = 1
+                    while ((getline n < dropped) > 0) drop[n] = 1
+                }
+                (noinc == 1 || (FNR in keep)) && !(FNR in drop)
             ' "$cache" > "$WORK/filtered"
         else
             cp "$cache" "$WORK/filtered"
