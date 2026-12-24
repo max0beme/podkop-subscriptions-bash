@@ -11,7 +11,7 @@ var SUBS = '/etc/config/podkop-subs';
 var CRON = '/etc/crontabs/root';
 var SCRIPT = '/usr/bin/podkop-sub-updater.sh';
 var RUNNER = '/usr/libexec/podkop-subs-run';
-var FIELDS = [ 'section', 'url', 'include', 'mode', 'type', 'on_empty' ];
+var FIELDS = [ 'section', 'url', 'include', 'exclude', 'type', 'on_empty' ];
 var SCHEDULES = [
 	[ '', 'Disabled' ], [ '*/15 * * * *', 'Every 15 minutes' ], [ '*/30 * * * *', 'Every 30 minutes' ],
 	[ '0 * * * *', 'Hourly' ], [ '0 */6 * * *', 'Every 6 hours' ], [ '0 4 * * *', 'Daily at 04:00' ]
@@ -30,16 +30,13 @@ function parseSubs(text) {
 	(text || '').split('\n').forEach(function(line) {
 		var s = line.trim(), p = s.split('::');
 		if (!s) return;
-		if (s.charAt(0) === '#' || p.length < 6 || p.length > 7) return other.push(line);
-		p = p.map(function(v) { return v.trim(); });
-		var mode = p[3].toLowerCase();
-		if (mode !== 'ifmatch' && mode !== 'ifnotmatch') return other.push(line);
-		rows.push({
-			section: p[0], url: p[1],
-			include: mode === 'ifmatch' ? p[2] : '',
-			exclude: [ mode === 'ifnotmatch' ? p[2] : '', p[6] ].filter(Boolean).join('|'),
-			type: p[4].toLowerCase(), on_empty: p[5].toLowerCase()
-		});
+		if (s.charAt(0) === '#' || p.length !== 6) return other.push(line);
+		var row = {};
+		FIELDS.forEach(function(f, i) { row[f] = p[i].trim(); });
+		if (/^if(not)?match$/i.test(row.exclude)) return other.push(line);
+		row.type = row.type.toLowerCase();
+		row.on_empty = row.on_empty.toLowerCase();
+		rows.push(row);
 	});
 	return { rows: rows, other: other };
 }
@@ -56,6 +53,9 @@ return view.extend({
 	render: function(data) {
 		var self = this, parsed = parseSubs(data[0]), m, s, o;
 		this.other = parsed.other;
+		if (parsed.other.some(function(l) { return l.trim().charAt(0) !== '#'; }))
+			ui.addNotification(null, E('p', 'Some lines in ' + SUBS +
+				' use the old or an invalid format and are not shown.'), 'warning');
 
 		m = this.map = new form.JSONMap({ sub: parsed.rows }, 'Podkop Subscriptions',
 			'Load servers from subscription links into Podkop sections.');
@@ -166,10 +166,7 @@ return view.extend({
 		var self = this, map = this.map;
 		return map.save().then(function() {
 			var out = map.data.sections('json', 'sub').map(function(row) {
-				row.mode = 'ifmatch';
-				var cols = FIELDS.map(function(f) { return (row[f] || '').trim(); });
-				if ((row.exclude || '').trim()) cols.push(row.exclude.trim());
-				return cols.join(' :: ');
+				return FIELDS.map(function(f) { return (row[f] || '').trim(); }).join(' :: ');
 			});
 			return fs.write(SUBS, self.other.concat(out).join('\n') + '\n');
 		}).then(function() {

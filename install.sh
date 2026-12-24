@@ -54,8 +54,8 @@ main() {
     if [ ! -f "$subs" ]; then
         mkdir -p "$(dirname "$subs")"
         cat > "$subs" <<'CONF'
-# Секция :: URL подписки :: фильтр (regex) :: ifmatch|ifnotmatch :: urltest|selector :: all|skip [:: исключить (regex)]
-# RUSSIA :: http://example.org/ :: russia :: ifmatch :: urltest :: all
+# Секция :: URL подписки :: оставить (regex) :: исключить (regex) :: urltest|selector :: all|skip
+# RUSSIA :: http://example.org/ :: russia :: premium :: urltest :: all
 CONF
     fi
 

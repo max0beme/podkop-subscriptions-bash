@@ -10,21 +10,19 @@
 
 ```txt
 # Файл конфигурации подписок для Podkop
-# Состоит из 6 колонок (и необязательной 7-й), с разделителем ::
+# Состоит из 6 колонок, с разделителем ::
 # Поля:
 # 1: Название секции в /etc/config/podkop (нечувствительно к регистру).
 # 2: Ссылка на подписку.
-# 3: Фильтр в виде регулярного выражения. Позволяет отфильтровать только нужные ссылки-подключения. Если нужны все — оставить пустым.
-# 4: Режим фильтрации (ifmatch - оставить все совпавшие с регуляркой ссылки, ifnotmatch - все несовпавшие).
+# 3: Фильтр в виде регулярного выражения. Оставляет только те ссылки, где содержится необходимое выражение.
+# 4: Регулярное выражение для исключения. Убирает все ссылки, которые содержат это выражение.
 # 5: Тип подключения в podkop (urltest или selector).
 # 6: Поведение, если после фильтрации ссылок не найдено (all - добавить все без фильтра, skip - пропустить секцию).
-# 7: Необязательно: регулярное выражение для исключения. Применяется вместе с фильтром из колонки 3.
-#    Пример "оставить germany, убрать premium":
-#    FOREIGN3 :: http://example.org/ :: germany :: ifmatch :: urltest :: skip :: premium
+# Колонки 3 и 4 можно заполнить обе, одну или ни одной.
 
-RUSSIA   :: http://example.org/ :: russia                :: ifmatch    :: urltest :: all
-FOREIGN1 :: http://example.org/ :: russia                :: ifnotmatch :: urltest :: all
-FOREIGN2 :: http://example.org/ :: latvia|germany|sweden :: ifmatch    :: urltest :: all
+RUSSIA   :: http://example.org/ :: russia                 ::         :: urltest :: all
+FOREIGN1 :: http://example.org/ ::                        :: russia  :: urltest :: all
+FOREIGN2 :: http://example.org/ :: latvia|germany|sweden  :: premium :: urltest :: skip
 ```
 
 ## Установка
@@ -64,4 +62,4 @@ cp -f /etc/config/podkop-backup /etc/config/podkop
 */15 * * * * /usr/bin/podkop-sub-updater.sh > /dev/null 2>&1
 ```
 
-Оригинальная Python-версия (`podkop-sub-updater.py`) сохранена в репозитории.
+Оригинальная Python-версия (`podkop-sub-updater.py`) сохранена в репозитории и использует старый формат конфигурации.

@@ -78,7 +78,7 @@ get_device_model() {
     printf 'Generic OpenWrt Device'
 }
 
-# Разбирает файл подписок в $WORK/jobs/<секция>/{url,regex,mode,ptype,on_empty}
+# Разбирает файл подписок в $WORK/jobs/<секция>/{url,include,exclude,ptype,on_empty}
 load_jobs() {
     [ -f "$SUBS" ] || die "Файл подписок $SUBS не найден"
     : > "$WORK/order"
@@ -92,7 +92,7 @@ load_jobs() {
                 if (s == "" || substr(s, 1, 1) == "#") exit
                 c = split(s, p, "::")
                 print c
-                for (i = 1; i <= 7; i++) print trim(p[i])
+                for (i = 1; i <= 6; i++) print trim(p[i])
             }' > "$WORK/line"
         [ -s "$WORK/line" ] || continue
 
@@ -100,20 +100,22 @@ load_jobs() {
             IFS= read -r count
             IFS= read -r sec
             IFS= read -r url
-            IFS= read -r regex
-            IFS= read -r mode
+            IFS= read -r include
+            IFS= read -r exclude
             IFS= read -r ptype
             IFS= read -r on_empty
-            IFS= read -r extra
         } < "$WORK/line"
 
-        if [ "$count" -ne 6 ] && [ "$count" -ne 7 ]; then
-            log WARN "Строка $n: неверный формат. Ожидается 6 или 7 колонок через '::'. Пропуск."
+        if [ "$count" -ne 6 ]; then
+            log WARN "Строка $n: неверный формат. Ожидается ровно 6 колонок через '::'. Пропуск."
             continue
         fi
+        case $(lower "$exclude") in ifmatch|ifnotmatch)
+            log WARN "Строка $n: старый формат ($exclude в 4-й колонке). Теперь 3-я колонка оставляет, 4-я исключает. Пропуск."
+            continue ;;
+        esac
 
-        sec=$(lower "$sec"); mode=$(lower "$mode")
-        ptype=$(lower "$ptype"); on_empty=$(lower "$on_empty")
+        sec=$(lower "$sec"); ptype=$(lower "$ptype"); on_empty=$(lower "$on_empty")
 
         if [ -z "$sec" ] || [ -z "$url" ]; then
             log WARN "Строка $n: отсутствует имя секции или URL. Пропуск."
@@ -121,10 +123,6 @@ load_jobs() {
         fi
         case $sec in *[!a-z0-9_-]*)
             log WARN "Строка $n: недопустимое имя секции '$sec'. Пропуск."
-            continue ;;
-        esac
-        case $mode in ifmatch|ifnotmatch) ;; *)
-            log WARN "Строка $n: недопустимый режим '$mode'. Разрешены: ifmatch, ifnotmatch. Пропуск."
             continue ;;
         esac
         case $ptype in urltest|selector) ;; *)
@@ -135,13 +133,6 @@ load_jobs() {
             log WARN "Строка $n: недопустимое действие '$on_empty'. Разрешены: all, skip. Пропуск."
             continue ;;
         esac
-        # колонка mode относится к третьей колонке, седьмая всегда исключает
-        include=""; exclude=$extra
-        if [ "$mode" = ifmatch ]; then
-            include=$regex
-        elif [ -n "$regex" ]; then
-            exclude="$regex${extra:+|$extra}"
-        fi
         bad=0
         for re in "$include" "$exclude"; do
             [ -n "$re" ] || continue
@@ -149,7 +140,6 @@ load_jobs() {
             if [ $? -gt 1 ]; then
                 log WARN "Строка $n: некорректное регулярное выражение '$re'. Пропуск."
                 bad=1
-                break
             fi
         done
         [ $bad -eq 0 ] || continue
@@ -222,6 +212,28 @@ decode_tags() {
         }' | while IFS= read -r tag; do printf '%b\n' "$tag"; done
 }
 
+# Номера строк файла тегов, подходящих под регулярное выражение
+matching_lines() { grep -niE -e "$1" "$WORK/tags" | cut -d: -f1; }
+
+# filter_links <ссылки> <оставить> <исключить>; пустое выражение не применяется
+filter_links() {
+    decode_tags "$1" > "$WORK/tags"
+    if [ -n "$2" ]; then
+        matching_lines "$2" > "$WORK/kept"
+    else
+        awk '{ print NR }' "$WORK/tags" > "$WORK/kept"
+    fi
+    : > "$WORK/dropped"
+    [ -z "$3" ] || matching_lines "$3" > "$WORK/dropped"
+    awk -v kept="$WORK/kept" -v dropped="$WORK/dropped" '
+        BEGIN {
+            while ((getline n < kept) > 0) keep[n] = 1
+            while ((getline n < dropped) > 0) drop[n] = 1
+        }
+        (FNR in keep) && !(FNR in drop)
+    ' "$1"
+}
+
 fetch_links() {
     : > "$WORK/active"
     for sec in $(cat "$WORK/order"); do
@@ -235,21 +247,7 @@ fetch_links() {
         cache="$WORK/cache/$(md5 "$url")"
         [ -f "$cache" ] || download "$sec" "$url" "$cache" || continue
 
-        if [ -n "$include$exclude" ]; then
-            decode_tags "$cache" > "$WORK/tags"
-            : > "$WORK/kept"; : > "$WORK/dropped"
-            [ -z "$include" ] || grep -niE -e "$include" "$WORK/tags" | cut -d: -f1 > "$WORK/kept"
-            [ -z "$exclude" ] || grep -niE -e "$exclude" "$WORK/tags" | cut -d: -f1 > "$WORK/dropped"
-            awk -v kept="$WORK/kept" -v dropped="$WORK/dropped" -v noinc="$([ -n "$include" ]; echo $?)" '
-                BEGIN {
-                    while ((getline n < kept) > 0) keep[n] = 1
-                    while ((getline n < dropped) > 0) drop[n] = 1
-                }
-                (noinc == 1 || (FNR in keep)) && !(FNR in drop)
-            ' "$cache" > "$WORK/filtered"
-        else
-            cp "$cache" "$WORK/filtered"
-        fi
+        filter_links "$cache" "$include" "$exclude" > "$WORK/filtered"
 
         if [ ! -s "$WORK/filtered" ]; then
             if [ "$on_empty" = all ]; then
