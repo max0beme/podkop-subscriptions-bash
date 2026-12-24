@@ -1,23 +1,8 @@
-# Podkop Subscriptions
+# Podkop Subscriptions (sh)
 
-Реализация функционала подписок для [podkop](https://github.com/itdoginfo/podkop). Представляет собой Python-скрипт, который позволяет автоматизировать загрузку конфигураций серверов из подписок и назначение их на секции. Особенности работы:
-- не затрагивает оригинальные файлы podkop (помимо конфигурации);
-- обновляет конфигурацию и перезапускает podkop только при реальном изменении состава или конфигурации ссылок-подключений;
-- поддерживает назначение индивидуальных ссылок на подписку для каждой секции;
-- позволяет отбирать нужные серверы для конкретной секции через фильтрацию по регулярным выражениям;
-- передает HWID, модель устройства и версию ОС в HTTP-заголовках при запросе подписки.    
+Порт [procudin/podkop-subscriptions](https://github.com/procudin/podkop-subscriptions) с Python на POSIX sh (ash). Python не нужен: достаточно busybox, `curl` и `coreutils-base64`, которые уже есть на роутере с podkop.
 
-## Требования к окружению
-
-```bash
-# Для новых версий OpenWrt (25.x+):
-apk update
-apk add python3-light
-
-# Для старых версий:
-opkg update
-opkg install python3-light
-```
+Регулярные выражения в фильтре — в формате `grep -E` (без `\d`, `(?i)` и lookahead).
 
 ## Формат конфигурации
 
@@ -37,23 +22,30 @@ FOREIGN1 :: http://example.org/ :: russia                :: ifnotmatch :: urltes
 FOREIGN2 :: http://example.org/ :: latvia|germany|sweden :: ifmatch    :: urltest :: all
 ```
 
-## Установка и использование
+## Установка
 
-```bash
-# 1. Скачать скрипт
-wget -O /usr/bin/podkop-sub-updater.py https://raw.githubusercontent.com/procudin/podkop-subscriptions/main/podkop-sub-updater.py
-chmod +x /usr/bin/podkop-sub-updater.py
+С веб-интерфейсом LuCI (страница на английском: **Services → Podkop Subscriptions**):
 
-# 2. Создать и заполнить файл с конфигурацией
+```sh
+wget -qO- https://raw.githubusercontent.com/max0beme/podkop-subscriptions-sh/main/install.sh | sh
+```
+
+Без LuCI:
+
+```sh
+wget -qO- https://raw.githubusercontent.com/max0beme/podkop-subscriptions-sh/main/install.sh | sh -s -- --no-luci
+```
+
+Повторный запуск обновляет программу. Файл `/etc/config/podkop-subs` не перезаписывается.
+
+## Использование без LuCI
+
+```sh
 nano /etc/config/podkop-subs
-
-# 3. Сделать резервную копию конфигурации podkop
 cp /etc/config/podkop /etc/config/podkop-backup
+/usr/bin/podkop-sub-updater.sh
 
-# 4. Запустить обновление
-/usr/bin/podkop-sub-updater.py
-
-# 5. В случае возникновения проблем — вернуть старый конфиг и перезапустить podkop
+# Откат при проблемах
 cp -f /etc/config/podkop-backup /etc/config/podkop
 /etc/init.d/podkop restart
 ```
@@ -64,5 +56,7 @@ cp -f /etc/config/podkop-backup /etc/config/podkop
 
 ```txt
 # Обновление каждые 15 минут
-*/15 * * * * /usr/bin/podkop-sub-updater.py > /dev/null 2>&1
+*/15 * * * * /usr/bin/podkop-sub-updater.sh > /dev/null 2>&1
 ```
+
+Оригинальная Python-версия (`podkop-sub-updater.py`) сохранена в репозитории.

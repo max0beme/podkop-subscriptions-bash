@@ -1,0 +1,24 @@
+{
+  "luci-app-podkop-subs": {
+    "description": "Manage Podkop subscriptions",
+    "read": {
+      "file": {
+        "/etc/config/podkop-subs": [ "read" ],
+        "/etc/crontabs/root": [ "read" ],
+        "/sbin/logread -e podkop-updater": [ "exec" ]
+      },
+      "ubus": { "file": [ "read", "exec" ] },
+      "uci": [ "podkop" ]
+    },
+    "write": {
+      "file": {
+        "/etc/config/podkop-subs": [ "write" ],
+        "/etc/crontabs/root": [ "write" ],
+        "/usr/libexec/podkop-subs-run": [ "exec" ],
+        "/usr/libexec/podkop-subs-run --force": [ "exec" ],
+        "/etc/init.d/cron restart": [ "exec" ]
+      },
+      "ubus": { "file": [ "write", "exec" ] }
+    }
+  }
+}

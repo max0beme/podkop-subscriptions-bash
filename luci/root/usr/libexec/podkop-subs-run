@@ -1,0 +1,8 @@
+#!/bin/sh
+# Starts the updater in the background so that LuCI does not time out
+LOCK=/tmp/podkop-subs.lock
+mkdir "$LOCK" 2>/dev/null || { echo "An update is already running" >&2; exit 1; }
+(
+    trap 'rmdir "$LOCK"' EXIT
+    /usr/bin/podkop-sub-updater.sh "$@"
+) </dev/null >/dev/null 2>&1 &
