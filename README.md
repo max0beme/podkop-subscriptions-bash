@@ -62,4 +62,3 @@ cp -f /etc/config/podkop-backup /etc/config/podkop
 */15 * * * * /usr/bin/podkop-sub-updater.sh > /dev/null 2>&1
 ```
 
-Оригинальная Python-версия (`podkop-sub-updater.py`) сохранена в репозитории и использует старый формат конфигурации.
