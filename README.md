@@ -1,3 +1,5 @@
+Предупрежение! Эта хрень на 100% написана через Claude Sonnet и я не беру на себя ответственность, если ваш роутер случайно взорвётся/сломается/будет переписан на Rust и начнёт работать в 6,9 раз быстрее и т.д.
+
 # Podkop Subscriptions (sh)
 
 Порт [procudin/podkop-subscriptions](https://github.com/procudin/podkop-subscriptions) с Python на POSIX sh (ash). Python не нужен: достаточно busybox, `curl` и `coreutils-base64`, которые уже есть на роутере с podkop.
